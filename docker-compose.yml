@@ -1,0 +1,109 @@
+version: "3.1"
+
+networks:
+  dev_backend_network:
+
+services:
+
+  migrate:
+    container_name: go-ddd.migrate
+    build:
+      context: .
+      dockerfile: cmd/migrate/Dockerfile
+    image: go-ddd.migrate:0.1
+    restart: "no"
+    depends_on:
+      - postgres
+    networks:
+      - dev_backend_network
+
+  order-worker:
+    container_name: go-ddd.order-worker
+    build:
+      context: .
+      dockerfile: cmd/order-worker/Dockerfile
+    image: go-ddd.order-worker:0.1
+    restart: always
+    depends_on:
+      - postgres
+      - migrate
+    networks:
+      - dev_backend_network
+
+  payment-worker:
+    container_name: go-ddd.payment-worker
+    build:
+      context: .
+      dockerfile: cmd/payment-worker/Dockerfile
+    image: go-ddd.payment-worker:0.1
+    restart: always
+    depends_on:
+      - postgres
+      - migrate
+    networks:
+      - dev_backend_network
+
+  refund-worker:
+    container_name: go-ddd.refund-worker
+    build:
+      context: .
+      dockerfile: cmd/refund-worker/Dockerfile
+    image: go-ddd.refund-worker:0.1
+    restart: always
+    depends_on:
+      - postgres
+      - migrate
+    networks:
+      - dev_backend_network
+
+  rest-server:
+    container_name: go-ddd.rest-server
+    build:
+      context: .
+      dockerfile: cmd/rest-server/Dockerfile
+    image: go-ddd.rest-server:0.1
+    restart: always
+    depends_on:
+      - postgres
+      - migrate
+      - order-worker
+      - payment-worker
+      - refund-worker
+    ports:
+      - "8080:8080"
+    networks:
+      - dev_backend_network
+
+  rabbitmq:
+    container_name: go-ddd.rabbitmq
+    image: rabbitmq:3.12.6
+    hostname: rabbitmq
+    restart: always
+    environment:
+      RABBITMQ_DEFAULT_VHOST: vhost_admin
+      RABBITMQ_DEFAULT_USER: admin
+      RABBITMQ_DEFAULT_PASS: admin
+      RABBITMQ_PLUGINS_DIR: '/plugins:/myplugins'
+    expose:
+      - 5552                                                  # stream protocol
+      - 5672                                                  # amqp
+      - 25672                                                 # clustering
+      - 15692                                                 # prometheus
+    ports:
+      - 15672:15672                                           # rabbitmq management
+    networks:
+      - dev_backend_network
+
+  postgres:
+    container_name: go-ddd.postgres
+    image: postgres:15
+    hostname: postgres
+    restart: always
+    environment:
+      POSTGRES_DB: defaultdb
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: admin
+    expose:
+      - 5432
+    networks:
+      - dev_backend_network
